@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>shellywatch</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/uplot@1.6.31/dist/uPlot.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/uplot@1.6.31/dist/uPlot.iife.min.js"></script>
+  <style>
+    :root {
+      --bg: #1e1e2e;
+      --surface: #313244;
+      --surface2: #45475a;
+      --text: #cdd6f4;
+      --subtext: #a6adc8;
+      --blue: #89b4fa;
+      --green: #a6e3a1;
+      --red: #f38ba8;
+      --yellow: #f9e2af;
+      --mauve: #cba6f7;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); padding: 1.5rem; max-width: 1250px; margin: auto; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.2rem; }
+    h1 { font-size: 1.35rem; color: var(--mauve); }
+    h2 { font-size: 1rem; color: var(--text); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 1rem; margin-bottom: 1.2rem; }
+    .quick-bar { display: flex; gap: 0.6rem; flex-wrap: wrap; margin-bottom: 1.2rem; }
+    .quick-link {
+      background: var(--surface); color: var(--text); text-decoration: none;
+      padding: 0.45rem 0.85rem; border-radius: 8px; font-size: 0.82rem;
+      border: 1px solid var(--surface2); display: inline-flex; align-items: center; gap: 0.45rem;
+    }
+    .quick-link:hover { border-color: var(--blue); color: var(--blue); }
+    .two-col { display: grid; grid-template-columns: 1.35fr 1fr; gap: 1rem; }
+    @media (max-width: 950px) { .two-col { grid-template-columns: 1fr; } }
+    .card { background: var(--surface); padding: 1.1rem; border-radius: 12px; }
+    .label { font-size: 0.82rem; color: var(--subtext); margin-bottom: 0.4rem; }
+    .val { font-size: 1.45rem; font-weight: 700; margin-bottom: 0.6rem; }
+    .bar-bg { background: #181825; height: 8px; border-radius: 99px; overflow: hidden; }
+    .bar-fill { height: 100%; background: var(--blue); transition: width 0.3s ease; }
+    .section-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.9rem; gap: 0.5rem; flex-wrap: wrap; }
+    .btn-group { display: flex; gap: 0.35rem; }
+    button {
+      background: #181825; color: var(--subtext); border: 1px solid var(--surface2);
+      padding: 0.3rem 0.65rem; border-radius: 6px; cursor: pointer; font-size: 0.78rem;
+    }
+    button.active, button:hover { background: var(--blue); color: #11111b; font-weight: 600; border-color: var(--blue); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.83rem; }
+    th, td { text-align: left; padding: 0.5rem 0.4rem; border-bottom: 1px solid #1e1e2e; }
+    th { color: var(--subtext); font-weight: 600; font-size: 0.76rem; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .cnt-name { max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .badge {
+      display: inline-block; padding: 0.14rem 0.42rem; border-radius: 6px;
+      font-size: 0.7rem; font-weight: 700; text-transform: uppercase;
+    }
+    .b-coolify { background: rgba(203, 166, 247, 0.2); color: var(--mauve); }
+    .b-docker { background: rgba(137, 180, 250, 0.2); color: var(--blue); }
+    .b-incus { background: rgba(166, 227, 161, 0.2); color: var(--green); }
+    .b-warn { background: rgba(243, 139, 168, 0.2); color: var(--red); margin-left: 4px; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 6px; flex-shrink: 0; }
+    .up { background: var(--green); box-shadow: 0 0 6px var(--green); }
+    .warn { background: var(--yellow); box-shadow: 0 0 6px var(--yellow); }
+    .down { background: var(--red); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>shellywatch</h1>
+    <span class="label" id="last-update">Actualizando...</span>
+  </header>
+
+  <div class="quick-bar" id="quick-links"></div>
+
+  <div class="grid" id="metrics-grid">
+    <div class="card">
+      <div class="label">CPU Total</div>
+      <div class="val" id="cpu-val">--%</div>
+      <div class="bar-bg"><div class="bar-fill" id="cpu-bar" style="width: 0%"></div></div>
+    </div>
+    <div class="card">
+      <div class="label">Memoria RAM</div>
+      <div class="val" id="ram-val">-- / -- MB</div>
+      <div class="bar-bg"><div class="bar-fill" id="ram-bar" style="width: 0%"></div></div>
+    </div>
+    <div class="card">
+      <div class="label">Load Average (1m)</div>
+      <div class="val" id="load-val">--</div>
+      <div class="label">Muestreo cada 15s</div>
+    </div>
+  </div>
+
+  <div class="card" id="chart-wrap" style="margin-bottom: 1.5rem;">
+    <div class="section-head">
+      <h2>Historial (CPU % y RAM %)</h2>
+      <div class="btn-group" id="range-btns">
+        <button data-range="1h">1h</button>
+        <button data-range="6h">6h</button>
+        <button data-range="24h" class="active">24h</button>
+        <button data-range="7d">7d</button>
+      </div>
+    </div>
+    <div id="chart"></div>
+  </div>
+
+  <div class="two-col">
+    <div class="card">
+      <div class="section-head">
+        <h2>Contenedores (Coolify / Docker / Incus)</h2>
+        <span class="label" id="cnt-count">0 activos</span>
+      </div>
+      <div style="overflow-x: auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Tipo</th>
+              <th>Contenedor / Imagen</th>
+              <th class="num">CPU</th>
+              <th class="num">RAM</th>
+              <th class="num">Red / IP</th>
+            </tr>
+          </thead>
+          <tbody id="containers-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-head">
+        <h2>Top Procesos</h2>
+        <div class="btn-group" id="sort-btns">
+          <button data-sort="cpu" class="active">CPU</button>
+          <button data-sort="ram">RAM</button>
+          <button data-sort="disk">Disco</button>
+        </div>
+      </div>
+      <div style="overflow-x: auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Proceso</th>
+              <th class="num">CPU</th>
+              <th class="num">RAM</th>
+              <th class="num">Disco</th>
+            </tr>
+          </thead>
+          <tbody id="procs-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let currentRange = '24h';
+    let procSort = 'cpu';
+    let lastData = null;
+
+    function renderProcesses(procs) {
+      if (!procs) return;
+      const sorted = [...procs].sort((a, b) => {
+        if (procSort === 'ram') return b.ram_mb - a.ram_mb;
+        if (procSort === 'disk') return b.disk_kbs - a.disk_kbs;
+        return b.cpu_percent - a.cpu_percent;
+      }).slice(0, 10);
+
+      document.getElementById('procs-body').innerHTML = sorted.map(p => `
+        <tr>
+          <td><strong>${p.name}</strong> <span class="label">(${p.pid})</span></td>
+          <td class="num">${p.cpu_percent.toFixed(1)}%</td>
+          <td class="num">${p.ram_mb.toFixed(1)} MB</td>
+          <td class="num">${p.disk_kbs.toFixed(1)} KB/s</td>
+        </tr>
+      `).join('');
+    }
+
+    function renderContainers(containers) {
+      const tbody = document.getElementById('containers-body');
+      const quickBar = document.getElementById('quick-links');
+
+      if (!containers || !containers.length) {
+        tbody.innerHTML = '<tr><td colspan="5" class="label">Sin contenedores detectados</td></tr>';
+        document.getElementById('cnt-count').textContent = '0';
+        quickBar.innerHTML = '';
+        return;
+      }
+
+      // Generar accesos directos automáticos para servicios con puerto expuesto (excluyendo proxy)
+      const host = window.location.hostname;
+      quickBar.innerHTML = containers
+        .filter(c => c.host_port && c.name !== 'coolify-proxy')
+        .map(c => `
+          <a class="quick-link" href="http://${host}:${c.host_port}" target="_blank">
+            <span class="dot ${c.unhealthy ? 'warn' : 'up'}"></span>
+            <strong>${c.name}</strong>
+            <span class="label">:${c.host_port}</span>
+          </a>
+        `).join('');
+
+      const running = containers.filter(c => c.status.toLowerCase().includes('up') || c.status === 'RUNNING').length;
+      document.getElementById('cnt-count').textContent = `${running}/${containers.length} activos`;
+
+      tbody.innerHTML = containers.map(c => {
+        const isUp = c.status.toLowerCase().includes('up') || c.status === 'RUNNING';
+        const dotCls = !isUp ? 'down' : (c.unhealthy ? 'warn' : 'up');
+        const badgeCls = c.runtime === 'Coolify' ? 'b-coolify' : (c.runtime === 'Incus' ? 'b-incus' : 'b-docker');
+        const label = c.image && c.image !== c.name ? `${c.name} (${c.image})` : c.name;
+        return `
+          <tr>
+            <td><span class="badge ${badgeCls}">${c.runtime}</span></td>
+            <td class="cnt-name" title="${label} — ${c.status}">
+              <span class="dot ${dotCls}"></span>${label}
+              ${c.unhealthy ? '<span class="badge b-warn">unhealthy</span>' : ''}
+            </td>
+            <td class="num">${c.cpu}</td>
+            <td class="num">${c.mem}</td>
+            <td class="num">${c.net_or_ip}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    async function refreshNow() {
+      const res = await fetch('/api/now');
+      const d = await res.json();
+      lastData = d;
+
+      document.getElementById('last-update').textContent = 'Actualizado: ' + new Date().toLocaleTimeString();
+      document.getElementById('cpu-val').textContent = `${d.cpu_percent}%`;
+      document.getElementById('cpu-bar').style.width = `${Math.min(d.cpu_percent, 100)}%`;
+
+      const ramPct = d.ram_total_mb ? ((d.ram_used_mb / d.ram_total_mb) * 100).toFixed(1) : 0;
+      document.getElementById('ram-val').textContent = `${d.ram_used_mb} / ${d.ram_total_mb} MB`;
+      document.getElementById('ram-bar').style.width = `${ramPct}%`;
+      document.getElementById('load-val').textContent = d.load_1m.toFixed(2);
+
+      const grid = document.getElementById('metrics-grid');
+      document.querySelectorAll('.disk-card').forEach(el => el.remove());
+      d.disks.forEach(disk => {
+        const card = document.createElement('div');
+        card.className = 'card disk-card';
+        card.innerHTML = `
+          <div class="label">Disco (${disk.mount})</div>
+          <div class="val">${disk.used_gb} / ${disk.total_gb} GB</div>
+          <div class="bar-bg"><div class="bar-fill" style="width: ${disk.percent}%"></div></div>
+        `;
+        grid.appendChild(card);
+      });
+
+      renderContainers(d.containers);
+      renderProcesses(d.top_processes);
+    }
+
+    async function loadHistory() {
+      const res = await fetch(`/api/history?range=${currentRange}`);
+      const rows = await res.json();
+      const el = document.getElementById('chart');
+      if (!rows.length) {
+        el.innerHTML = '<div class="label">Recolectando primeras muestras...</div>';
+        return;
+      }
+
+      const ts = rows.map(r => r.ts);
+      const cpu = rows.map(r => r.cpu);
+      const ram = rows.map(r => r.ram_total ? +((r.ram_used / r.ram_total) * 100).toFixed(1) : 0);
+
+      const opts = {
+        width: document.getElementById('chart-wrap').clientWidth - 36,
+        height: 210,
+        axes: [
+          { stroke: '#a6adc8' },
+          { stroke: '#a6adc8', values: (u, vals) => vals.map(v => v + '%') }
+        ],
+        series: [
+          {},
+          { label: 'CPU', stroke: '#89b4fa', width: 2 },
+          { label: 'RAM', stroke: '#a6e3a1', width: 2 }
+        ]
+      };
+
+      el.innerHTML = '';
+      new uPlot(opts, [ts, cpu, ram], el);
+    }
+
+    document.querySelectorAll('#range-btns button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#range-btns button').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentRange = btn.dataset.range;
+        loadHistory();
+      });
+    });
+
+    document.querySelectorAll('#sort-btns button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#sort-btns button').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        procSort = btn.dataset.sort;
+        if (lastData) renderProcesses(lastData.top_processes);
+      });
+    });
+
+    refreshNow();
+    loadHistory();
+    setInterval(refreshNow, 15000);
+    setInterval(loadHistory, 60000);
+  </script>
+</body>
+</html>
